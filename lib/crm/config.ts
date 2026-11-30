@@ -36,6 +36,8 @@ export const crmModules = {
       { key: "source", label: "Source" },
       { key: "counselor_name", label: "Counsellor" },
       { key: "status", label: "Pipeline" },
+      { key: "priority", label: "Priority" },
+      { key: "lead_score", label: "Score" },
       { key: "whatsapp_opt_in", label: "WhatsApp consent" },
       { key: "next_follow_up_date", label: "Next follow-up", type: "date" },
     ],

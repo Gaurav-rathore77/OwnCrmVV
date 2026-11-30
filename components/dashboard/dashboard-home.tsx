@@ -185,6 +185,7 @@ export function DashboardHome() {
       payments.reload(),
       applications.reload(),
       documents.reload(),
+      activities.reload(),
     ]);
   }
 
@@ -403,6 +404,7 @@ export function DashboardHome() {
         payments={payments.records}
         applications={applications.records}
         documents={documents.records}
+        activities={activities.records}
         mode={followUps.mode}
         onApplied={reloadAutomationCollections}
       />

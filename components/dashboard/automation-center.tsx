@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   allAutomationRuleIds,
+  AUTOMATION_RULES_STORAGE_KEY,
   automationRules,
+  buildAutomationDigest,
   planAutomations,
   type AutomationAction,
   type AutomationRuleId,
@@ -18,7 +20,7 @@ import { applyDemoAutomationActions } from "@/lib/crm/automation-demo";
 import type { CrmRecord } from "@/lib/crm/config";
 import type { DataMode } from "@/hooks/use-crm-collection";
 
-const STORAGE_KEY = "nexora-crm-automation-rules";
+const STORAGE_KEY = AUTOMATION_RULES_STORAGE_KEY;
 const AUTORUN_KEY = "nexora-crm-automation-autorun";
 const LAST_RUN_KEY = "nexora-crm-automation-last-run";
 const RULES_CHANGED_EVENT = "nexora-crm-automation-rules-changed";
@@ -86,19 +88,44 @@ function localDateKey(date: Date) {
 function runSummary(result: AutomationRunResult, label: string) {
   const parts: string[] = [];
   if (result.created > 0) parts.push(`${result.created} follow-up${result.created === 1 ? "" : "s"} created`);
-  if (result.updated > 0) parts.push(`${result.updated} payment${result.updated === 1 ? "" : "s"} marked overdue`);
+  if (result.updated > 0) parts.push(`${result.updated} record${result.updated === 1 ? "" : "s"} updated`);
   if (result.skipped > 0) parts.push(`${result.skipped} skipped`);
   if (result.failed) parts.push(`${result.failed} failed`);
   return parts.length ? `${label}: ${parts.join(", ")}.` : `${label}: nothing needed changing.`;
 }
 
-
 function actionMeta(action: AutomationAction) {
   if (action.kind === "mark-overdue") {
     return `Payment · ₹${action.amount.toLocaleString("en-IN")} · due ${action.dueDate}`;
   }
+  if (action.kind === "escalate-follow-up") {
+    const due = new Date(action.dueAt);
+    return `Set to High priority · was due ${dueFormatter.format(due)}`;
+  }
+  if (action.kind === "update-lead") {
+    return `Score ${action.leadScore}/100 · priority ${action.priority}`;
+  }
   const due = new Date(action.followUp.dueAt);
   return `${action.followUp.channel} · ${action.followUp.priority} priority · due ${dueFormatter.format(due)}`;
+}
+
+function toServerAction(action: AutomationAction) {
+  if (action.kind === "mark-overdue") {
+    return { kind: action.kind, paymentId: action.paymentId };
+  }
+  if (action.kind === "escalate-follow-up") {
+    return { kind: action.kind, followUpId: action.followUpId };
+  }
+  if (action.kind === "update-lead") {
+    return {
+      kind: action.kind,
+      leadId: action.leadId,
+      leadScore: action.leadScore,
+      priority: action.priority,
+      previousPriority: action.previousPriority,
+    };
+  }
+  return { kind: "create-follow-up" as const, followUp: action.followUp };
 }
 
 function ruleLabel(ruleId: AutomationRuleId) {
@@ -111,6 +138,7 @@ export function AutomationCenter({
   payments,
   applications,
   documents,
+  activities,
   mode,
   onApplied,
 }: {
@@ -119,6 +147,7 @@ export function AutomationCenter({
   payments: CrmRecord[];
   applications: CrmRecord[];
   documents: CrmRecord[];
+  activities: CrmRecord[];
   mode: DataMode;
   onApplied: () => void | Promise<void>;
 }) {
@@ -132,10 +161,11 @@ export function AutomationCenter({
   const [error, setError] = useState<string | null>(null);
 
   const snapshot = useMemo<CrmSnapshot>(
-    () => ({ leads, followUps, payments, applications, documents }),
-    [leads, followUps, payments, applications, documents],
+    () => ({ leads, followUps, payments, applications, documents, activities }),
+    [leads, followUps, payments, applications, documents, activities],
   );
   const plan = useMemo(() => planAutomations(snapshot, enabled, now), [snapshot, enabled, now]);
+  const digest = useMemo(() => buildAutomationDigest(snapshot, now), [snapshot, now]);
   const highPriority = plan.filter((action) => action.severity === "high").length;
 
   function toggleRule(ruleId: AutomationRuleId) {
@@ -169,11 +199,7 @@ export function AutomationCenter({
         const response = await fetch("/api/automation", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            actions: plan.map((action) => action.kind === "mark-overdue"
-              ? { kind: "mark-overdue", paymentId: action.paymentId }
-              : { kind: "create-follow-up", followUp: action.followUp }),
-          }),
+          body: JSON.stringify({ actions: plan.map(toServerAction) }),
         });
         const payload = await response.json() as { results?: AutomationRunResult; error?: string };
         if (!response.ok) throw new Error(payload.error ?? "Could not run automations.");
@@ -230,7 +256,7 @@ export function AutomationCenter({
               )}
             </div>
             <p className="mt-1.5 max-w-2xl text-xs text-muted-foreground">
-              Runs by itself once a day and whenever a lead, fee, or document is saved. You can still trigger an extra pass any time.
+              Scores leads, assigns counsellors, runs drip follow-ups, advances stages, and clears reminders automatically. A daily pass covers anything that changes while you are away.
             </p>
           </div>
         </div>
@@ -291,6 +317,34 @@ export function AutomationCenter({
           })}
         </div>
 
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7" aria-label="Today's automation digest">
+          {[
+            { label: "Due today", value: digest.dueToday, urgent: false },
+            { label: "Overdue", value: digest.overdue, urgent: true },
+            { label: "New leads", value: digest.newLeads, urgent: false },
+            { label: "Hot leads", value: digest.hotLeads, urgent: false },
+            { label: "Fees due", value: digest.feesDue, urgent: false },
+            { label: "Docs pending", value: digest.pendingDocuments, urgent: false },
+            { label: "Stalled apps", value: digest.stalledApplications, urgent: false },
+          ].map((item) => (
+            <div
+              key={item.label}
+              className={`rounded-xl border px-2.5 py-2 ${
+                item.urgent && item.value > 0
+                  ? "border-rose-200 bg-rose-50/70"
+                  : "border-slate-200 bg-slate-50/60"
+              }`}
+            >
+              <p className="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">{item.label}</p>
+              <p className={`mt-0.5 text-lg font-semibold leading-none tabular-nums ${
+                item.urgent && item.value > 0 ? "text-rose-700" : "text-slate-800"
+              }`}>
+                {item.value}
+              </p>
+            </div>
+          ))}
+        </div>
+
         {mode === "loading" ? (
           <div className="flex min-h-24 items-center justify-center rounded-xl border border-dashed bg-muted/20 text-xs text-muted-foreground">
             <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
@@ -345,8 +399,8 @@ export function AutomationCenter({
             {mode === "demo"
               ? "Demo mode: tasks are saved in this browser only. Connect Supabase in Settings to automate live data."
               : autoRun
-                ? "Auto-run is on. Event rules also fire immediately after a lead, fee, or document is saved."
-                : "Auto-run is off. Only the manual Run button will apply these actions."}
+                ? "Auto-run is on. Save-time automation also handles scoring, assignment, drip steps, receipts, and stage changes."
+                : "Auto-run is off. Save-time automation still runs; only this batched rule pass is paused."}
           </p>
           <Button
             className="h-9 shrink-0 rounded-xl bg-[#075fa3] px-4 shadow-[0_7px_16px_-10px_rgba(7,95,163,0.8)] hover:bg-[#064f88]"

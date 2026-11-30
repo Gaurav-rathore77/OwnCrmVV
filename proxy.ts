@@ -23,7 +23,17 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  const missingSession =
+    authError?.name === "AuthSessionMissingError" ||
+    /session missing/i.test(authError?.message ?? "");
+  if (authError && !missingSession) {
+    console.error(
+      "[supabase] Auth check failed. Verify NEXT_PUBLIC_SUPABASE_URL and "
+      + "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY in .env (or .env.local), then restart Next.js.",
+      authError.message,
+    );
+  }
   const isLoginPage = request.nextUrl.pathname === "/login";
 
   if (!user && !isLoginPage) {

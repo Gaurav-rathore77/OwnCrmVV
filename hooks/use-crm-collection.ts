@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { getDemoRecords } from "@/lib/crm/demo-data";
+import { autoRunDemoAutomations } from "@/lib/crm/automation-demo";
 import type { CrmCollection, CrmRecord } from "@/lib/crm/config";
 
 export type DataMode = "loading" | "demo" | "supabase" | "error";
@@ -190,11 +191,14 @@ export function useCrmCollection(collection: CrmCollection, query: CollectionQue
   const save = useCallback(async (input: Record<string, unknown>, id?: string) => {
     setError(null);
     if (currentMode === "demo") {
+      const now = new Date().toISOString();
       const nextRecords = id
-        ? records.map((record) => record.id === id ? { ...record, ...input } : record)
-        : [{ ...input, id: `demo-${collection}-${crypto.randomUUID()}`, created_at: new Date().toISOString() }, ...records];
+        ? records.map((record) => record.id === id ? { ...record, ...input, updated_at: now } : record)
+        : [{ ...input, id: `demo-${collection}-${crypto.randomUUID()}`, created_at: now, updated_at: now }, ...records];
       window.localStorage.setItem(getStorageKey(collection), JSON.stringify(nextRecords));
       setRecords(nextRecords);
+      autoRunDemoAutomations();
+      setRecords(readDemoCollection(collection));
       return null;
     }
     if (currentMode !== "supabase") throw new Error("Wait for the CRM workspace to finish loading before saving.");
@@ -227,6 +231,8 @@ export function useCrmCollection(collection: CrmCollection, query: CollectionQue
       const nextRecords = [...imported, ...records];
       window.localStorage.setItem(getStorageKey(collection), JSON.stringify(nextRecords));
       setRecords(nextRecords);
+      autoRunDemoAutomations();
+      setRecords(readDemoCollection(collection));
       return imported.length;
     }
     if (currentMode !== "supabase") throw new Error("Wait for the CRM workspace to finish loading before importing records.");

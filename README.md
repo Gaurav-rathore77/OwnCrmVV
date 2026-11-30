@@ -854,31 +854,29 @@ Potential integrations include:
 
 # Automation
 
-A future automation engine can allow organizations to create rules such as:
+The CRM ships with a working automation engine that runs in three layers:
 
-```text
-WHEN
-Lead status becomes "Qualified"
+1. **Save-time events** — `lib/crm/automation-events.ts` runs immediately after a lead, follow-up, payment, document, application, or activity is saved.
+2. **Dashboard auto-run** — the automation center scores leads and applies any remaining batched rules once per local day (or manually on demand).
+3. **Scheduled database job** — `supabase/automation.sql` installs a `pg_cron` job that keeps working when nobody has the CRM open.
 
-THEN
-Create follow-up task
+Implemented rules include:
 
-AND
-Notify Sales Manager
+* Lead scoring with upward-only priority escalation
+* Round-robin counsellor assignment to the least-loaded existing counsellor
+* First-contact and hot-lead callback tasks
+* Four-step automated drip sequence (call → WhatsApp → email → final call)
+* Pipeline progression from activities, applications, and tuition payments
+* Missing-document checklist when an application is created
+* Automatic student 360° profile when a lead reaches Admitted
+* Automatic `VV-YYYY-NNNN` receipt numbers when a fee is paid
+* Fee reminders and automatic overdue marking
+* Overdue follow-up escalation
+* Stale-lead re-engagement after a week of silence
+* Next-follow-up-date synchronisation
+* Daily in-app digest of due tasks, overdue work, fees, documents, and stalled applications
 
-AND
-Send email to assigned representative
-```
-
-Other automation possibilities:
-
-* Lead assignment
-* Follow-up reminders
-* Email notifications
-* Deal stage automation
-* Task creation
-* Customer lifecycle automation
-* Internal notifications
+External email/WhatsApp delivery and AI calling still require provider integrations.
 
 ---
 
@@ -995,12 +993,12 @@ Security improvements planned for the platform include:
 
 ## Phase 6 — Automation
 
-* [ ] Workflow engine
-* [ ] Trigger system
-* [ ] Automated tasks
+* [x] Workflow engine
+* [x] Trigger system
+* [x] Automated tasks
 * [ ] Email automation
 * [ ] Notifications
-* [ ] Scheduled jobs
+* [x] Scheduled jobs
 
 ## Phase 7 — SaaS
 

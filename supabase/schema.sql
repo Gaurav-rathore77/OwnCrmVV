@@ -13,9 +13,13 @@ create table if not exists public.leads (
   preferred_destination text,
   budget numeric(12, 2) check (budget is null or budget >= 0),
   next_follow_up_date date,
+  lead_score integer check (lead_score is null or lead_score between 0 and 100),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- Existing projects created before lead scoring was added.
+alter table public.leads add column if not exists lead_score integer check (lead_score is null or lead_score between 0 and 100);
 
 create table if not exists public.students (
   id uuid primary key default gen_random_uuid(),

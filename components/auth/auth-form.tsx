@@ -53,7 +53,12 @@ export function AuthForm() {
       router.push("/dashboard");
       router.refresh();
     } catch (authError) {
-      toast.error(authError instanceof Error ? authError.message : "Could not sign in.");
+      const message = authError instanceof Error ? authError.message : "Could not sign in.";
+      toast.error(
+        message.toLowerCase().includes("invalid api key")
+          ? "Supabase rejected the API key. Update NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY in .env and restart the dev server."
+          : message,
+      );
     } finally {
       setBusy(false);
     }
@@ -70,7 +75,7 @@ export function AuthForm() {
           </div>
           <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
             <p className="font-semibold text-amber-900">Supabase is not configured yet.</p>
-            <p className="mt-1 text-xs leading-relaxed text-amber-800">Add your project URL and publishable key to <code className="rounded bg-amber-100 px-1 font-mono">.env.local</code>, then restart Next.js. You can still explore the sample CRM in local demo mode.</p>
+            <p className="mt-1 text-xs leading-relaxed text-amber-800">Add your project URL and publishable key to <code className="rounded bg-amber-100 px-1 font-mono">.env</code> (or <code className="rounded bg-amber-100 px-1 font-mono">.env.local</code>), then restart Next.js. You can still explore the sample CRM in local demo mode.</p>
           </div>
           <Button className="mt-5 w-full" asChild>
             <Link href="/dashboard">Continue in demo mode<ArrowRight className="ml-2 h-4 w-4" /></Link>

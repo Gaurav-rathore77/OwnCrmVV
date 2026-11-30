@@ -49,14 +49,33 @@ Store phone numbers with the country calling code (for example, `+919876543210`)
 
 ## Scheduled automation
 
-[`automation.sql`](./automation.sql) installs a `pg_cron` job that runs `public.run_crm_automations()` every day at **01:15 UTC** (about 06:45 IST). It marks overdue fees, creates lead/payment/document/application follow-ups, and skips anything that already has an open follow-up.
+[`automation.sql`](./automation.sql) installs a `pg_cron` job that runs `public.run_crm_automations()` every day at **01:15 UTC** (about 06:45 IST). It:
+
+* scores active leads and escalates priority when intent is high,
+* marks overdue fees and escalates follow-ups that are more than two days late,
+* creates first-contact, hot-lead, stale-lead, fee, document, and application tasks,
+* keeps each lead's next follow-up date aligned with its earliest open task.
+
+Every insert skips contacts that already have an open follow-up.
 
 * Run it manually with `select * from public.run_crm_automations();`.
 * The scheduled job works even when nobody has the CRM open.
 * If `pg_cron` is unavailable, enable it under **Database → Extensions**, then run `automation.sql` again.
 * To change the schedule, edit the cron expression in `automation.sql` and re-run the file.
+* `automation.sql` also adds the `lead_score` column, so run it even if you are not enabling cron yet.
 
-The app also runs event automation immediately through `lib/crm/automation-events.ts`: saving a new lead, a fee due soon, or a pending document creates the matching follow-up right away, and marking a fee `Paid` completes its reminder task.
+The app also runs event automation immediately through `lib/crm/automation-events.ts`. Saving a record now:
+
+* scores the lead and escalates its priority,
+* assigns a counsellor round-robin to the least-loaded existing counsellor,
+* creates the first contact task and continues a four-step drip on completion,
+* advances the lead pipeline from activities, applications, and tuition payments,
+* creates a missing-document checklist when an application is created,
+* generates a `VV-YYYY-NNNN` receipt number when a fee is marked `Paid`,
+* creates the student 360° profile when a lead reaches Admitted,
+* syncs the lead's next follow-up date, and closes resolved reminder tasks.
+
+Demo mode runs the same rule set against browser storage after each save.
 
 ## Local demo mode
 
